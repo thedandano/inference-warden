@@ -5,9 +5,18 @@ import logging
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 log = logging.getLogger("inference_warden")
-WARDEN_URL = os.environ.get("WARDEN_URL", "http://127.0.0.1:8090")
+ADDRESS_FILE = Path(__file__).with_name("address.txt")  # written by "inference-warden setup"
+
+
+def warden_url():
+    if ADDRESS_FILE.exists():
+        return ADDRESS_FILE.read_text().strip()
+    return os.environ.get("WARDEN_URL", "http://127.0.0.1:8090")
+
+
 # Longer than the warden's own limits, so the warden's reason is what the user sees.
 TIMEOUT_S = 1800
 
@@ -16,7 +25,8 @@ class CardRefusedError(RuntimeError):
     """The warden could not free the card."""
 
 
-def ask_for_card(base_url=WARDEN_URL):
+def ask_for_card(base_url=None):
+    base_url = base_url or warden_url()
     request = urllib.request.Request(base_url + "/warden/images-turn", data=b"", method="POST")
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_S):  # nosec B310

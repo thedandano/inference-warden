@@ -3,10 +3,10 @@
 import asyncio
 from pathlib import Path
 
-from warden.config import Settings
-from warden.engines import EngineError, EngineUnreachableError
-from warden.machine import Reading
-from warden.turns import TurnKeeper
+from inference_warden.config import Settings
+from inference_warden.engines import EngineError, EngineUnreachableError
+from inference_warden.machine import Reading
+from inference_warden.turns import TurnKeeper
 
 CHAT_VRAM = 16.0
 IMAGE_VRAM = 12.0
@@ -83,7 +83,11 @@ class World:
         self.dir = session_dir
         self.ram_available_gb = 9.0
         self.settings = Settings(
-            session_dir=session_dir, poll_s=0.001, vram_release_timeout_s=0.05, reply_timeout_s=0.05
+            _env_file=None,
+            session_dir=session_dir,
+            poll_s=0.001,
+            vram_release_timeout_s=0.05,
+            reply_timeout_s=0.05,
         )
         self.engine = FakeEngine(session_dir)
         self.images = FakeImages()

@@ -87,51 +87,55 @@ After a restore, a chat of 20,381 tokens needed only 49 tokens read.
 Loading the model can still make Linux move other programs' memory to disk. In testing that was
 0.7 to 2.6 GB per swap. The log shows the amount each time.
 
-## Set up
+## Install
 
-You need [uv](https://docs.astral.sh/uv/), and Strata and ComfyUI already working.
+You need Linux with systemd, an AMD graphics card, [uv](https://docs.astral.sh/uv/), and Strata and
+ComfyUI already working.
 
-1. Clone this project to `~/workplace/inference-warden`. For another folder, change the paths in
-   `deploy/inference-warden.service`.
-2. Add this line to Strata's run config, then restart Strata:
+```bash
+uv tool install git+https://github.com/thedandano/inference-warden
+inference-warden setup --comfyui ~/ComfyUI    # your ComfyUI folder
+```
 
-   ```json
-   "slot_save_path": "/dev/shm/strata-sessions"
-   ```
+Setup starts the warden in the background, adds it to ComfyUI, and shows the three steps left:
 
-3. Start the warden. It will also start by itself when you log in:
+1. Add `"slot_save_path": "/dev/shm/strata-sessions"` to Strata's run config, then restart Strata.
+2. Restart ComfyUI.
+3. Change your chat app's address from `http://127.0.0.1:8080/v1` to `http://127.0.0.1:8090/v1`.
 
-   ```bash
-   ./deploy/install.sh
-   ```
+To update, run this and restart ComfyUI:
 
-4. Link the add-on from your ComfyUI folder, then restart ComfyUI:
+```bash
+uv tool upgrade inference-warden
+inference-warden setup --comfyui ~/ComfyUI
+```
 
-   ```bash
-   ln -s ~/workplace/inference-warden/comfy_addon custom_nodes/inference_warden
-   ```
+To remove it:
 
-5. Change your chat app's address from `http://127.0.0.1:8080/v1` to `http://127.0.0.1:8090/v1`.
+```bash
+inference-warden uninstall --comfyui ~/ComfyUI
+uv tool uninstall inference-warden
+```
 
 ## Check on it
 
 ```bash
-curl http://127.0.0.1:8090/warden/status       # who has the card now
-journalctl --user -u inference-warden -f       # watch swaps as they happen
+inference-warden status                      # who has the card now
+journalctl --user -u inference-warden -f     # watch swaps as they happen
 ```
 
 ## Settings
 
-Set any of these as an environment variable. The full list is in `warden/config.py`.
+Put any of these in `~/.config/inference-warden/settings.env`, one `NAME=value` per line, then run
+setup again. The full list is in `inference_warden/config.py`.
 
-| Variable | Default | What it does |
+| Name | Default | What it does |
 | --- | --- | --- |
 | `WARDEN_PORT` | `8090` | Where chat apps connect |
 | `WARDEN_ENGINE_URL` | `http://127.0.0.1:8080` | Where Strata is |
 | `WARDEN_COMFY_URL` | `http://127.0.0.1:8188` | Where ComfyUI is |
 | `WARDEN_MIN_TOKENS_TO_SAVE` | `20000` | Shorter chats are read again instead of saved |
-| `WARDEN_RAM_MARGIN_GB` | `3` | Memory that must stay free after a save |
-| `WARDEN_DISK` | `nvme0n1` | The disk whose writes are logged |
+| `WARDEN_RAM_MARGIN_GB` | `3` | Memory in GB that must stay free after a save |
 
 ## Good to know
 
@@ -140,7 +144,8 @@ Set any of these as an environment variable. The full list is in `warden/config.
 - If the warden is not running, ComfyUI runs its jobs without it and logs a warning.
 - A message waits as long as ComfyUI has jobs queued. Some chat apps give up before a long queue
   ends.
-- Ollama and llama.cpp are not supported yet. `warden/engines.py` lists what a new engine must do.
+- NVIDIA cards are not supported yet.
+- Ollama and llama.cpp are not supported yet. `inference_warden/engines.py` lists what a new engine must do.
 
 ## Develop
 
@@ -152,3 +157,10 @@ uv run pre-commit install && uv run pre-commit install --hook-type pre-push
 
 `features/` describes the behaviour in plain English. `tests/` covers failures, timing problems and
 the web layer.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), such as
+`fix: ...` or `feat: ...`. release-please uses them to prepare each release.
+
+## License
+
+[MIT](LICENSE)

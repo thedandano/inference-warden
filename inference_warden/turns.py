@@ -12,12 +12,12 @@ from enum import StrEnum
 from time import monotonic
 from typing import Any
 
-from warden.config import Settings
-from warden.engines import Engine, EngineError, EngineUnreachableError, ImageServer
-from warden.machine import Reading
-from warden.sessions import SessionStore
+from inference_warden.config import Settings
+from inference_warden.engines import Engine, EngineError, EngineUnreachableError, ImageServer
+from inference_warden.machine import Reading
+from inference_warden.sessions import SessionStore
 
-log = logging.getLogger("warden.turns")
+log = logging.getLogger("inference_warden.turns")
 
 
 class Holder(StrEnum):

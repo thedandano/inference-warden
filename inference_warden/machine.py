@@ -19,8 +19,7 @@ class Reading:
 
 
 class Machine:
-    def __init__(self, disk: str, root: Path = Path("/")) -> None:
-        self._disk = disk
+    def __init__(self, root: Path = Path("/")) -> None:
         self._root = root
 
     def read(self) -> Reading:
@@ -40,8 +39,12 @@ class Machine:
         return int(biggest.with_name("mem_info_vram_used").read_text()) / GB
 
     def _disk_written(self) -> float:
-        columns = (self._root / f"sys/block/{self._disk}/stat").read_text().split()
-        return int(columns[SECTORS_WRITTEN_COLUMN]) * SECTOR_BYTES / GB
+        # Only real drives have a "device" entry; loop devices and memory disks do not.
+        drives = [link.parent for link in self._root.glob("sys/block/*/device")]
+        sectors = sum(
+            int((drive / "stat").read_text().split()[SECTORS_WRITTEN_COLUMN]) for drive in drives
+        )
+        return sectors * SECTOR_BYTES / GB
 
     def _field(self, path: str, name: str) -> int:
         for line in (self._root / path).read_text().splitlines():

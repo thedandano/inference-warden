@@ -1,12 +1,14 @@
-"""Settings, each overridable with a WARDEN_ environment variable."""
+"""Settings, each overridable in the settings file or with a WARDEN_ environment variable."""
 
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+SETTINGS_FILE = Path.home() / ".config/inference-warden/settings.env"
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="WARDEN_")
+    model_config = SettingsConfigDict(env_prefix="WARDEN_", env_file=SETTINGS_FILE, extra="ignore")
 
     host: str = "127.0.0.1"
     port: int = 8090
@@ -25,4 +27,7 @@ class Settings(BaseSettings):
     vram_release_timeout_s: float = 30.0
     reply_timeout_s: float = 600.0
     poll_s: float = 1.0
-    disk: str = "nvme0n1"
+
+    @property
+    def address(self) -> str:
+        return f"http://{self.host}:{self.port}"

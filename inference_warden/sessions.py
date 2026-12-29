@@ -5,11 +5,11 @@ from collections.abc import Callable
 from pathlib import Path
 from time import time_ns
 
-from warden.config import Settings
-from warden.engines import Engine, EngineError
-from warden.machine import GB, Reading
+from inference_warden.config import Settings
+from inference_warden.engines import Engine, EngineError
+from inference_warden.machine import GB, Reading
 
-log = logging.getLogger("warden.sessions")
+log = logging.getLogger("inference_warden.sessions")
 PREFIX = "warden-"
 # Measured on Qwen4-35B-A3B with int8 storage: 562 MB for 36,257 tokens, rounded up.
 BYTES_PER_TOKEN = 20_000

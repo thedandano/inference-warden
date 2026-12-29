@@ -1,4 +1,4 @@
-"""Starts the warden."""
+"""Runs the warden until it is stopped."""
 
 import asyncio
 import logging
@@ -6,12 +6,12 @@ import logging
 import aiohttp
 from aiohttp import web
 
-from warden.comfy import ComfyUI
-from warden.config import Settings
-from warden.machine import Machine
-from warden.proxy import build_app
-from warden.strata import Strata
-from warden.turns import TurnKeeper
+from inference_warden.comfy import ComfyUI
+from inference_warden.config import Settings
+from inference_warden.machine import Machine
+from inference_warden.proxy import build_app
+from inference_warden.strata import Strata
+from inference_warden.turns import TurnKeeper
 
 
 async def serve(settings: Settings) -> None:
@@ -24,7 +24,7 @@ async def serve(settings: Settings) -> None:
             Strata(control, settings.engine_url),
             ComfyUI(control, settings.comfy_url),
             settings,
-            Machine(settings.disk).read,
+            Machine().read,
         )
         await keeper.start()
         # handler_cancellation: when a client hangs up, the engine stops generating for it.
@@ -39,11 +39,7 @@ async def serve(settings: Settings) -> None:
             await runner.cleanup()
 
 
-def main() -> None:
+def run() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     asyncio.run(serve(Settings()))
-
-
-if __name__ == "__main__":
-    main()

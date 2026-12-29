@@ -2,14 +2,16 @@
 
 import asyncio
 import importlib.util
+import sys
 import threading
+import types
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
 SPEC = importlib.util.spec_from_file_location(
-    "gate", Path(__file__).parents[1] / "comfy_addon" / "gate.py"
+    "gate", Path(__file__).parents[1] / "inference_warden" / "comfy_addon" / "gate.py"
 )
 gate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gate)
@@ -87,3 +89,27 @@ def test_asks_over_http(status):
         with pytest.raises(gate.CardRefusedError, match="why"):
             gate.ask_for_card(url)
     server.server_close()
+
+
+def test_address_file_wins(tmp_path, monkeypatch):
+    monkeypatch.setattr(gate, "ADDRESS_FILE", tmp_path / "address.txt")
+    monkeypatch.setenv("WARDEN_URL", "http://from-environment")
+    assert gate.warden_url() == "http://from-environment"
+    (tmp_path / "address.txt").write_text("http://from-setup\n")
+    assert gate.warden_url() == "http://from-setup"
+
+
+def test_loads_the_way_comfyui_loads_it(monkeypatch):
+    execution = types.ModuleType("execution")
+    execution.PromptRun = Run
+    execution.PromptExecutor = type("PromptExecutor", (), {"execute_async": original})
+    monkeypatch.setitem(sys.modules, "execution", execution)
+    folder = Path(__file__).parents[1] / "inference_warden" / "comfy_addon"
+    spec = importlib.util.spec_from_file_location(
+        "addon_x", folder / "__init__.py", submodule_search_locations=[str(folder)]
+    )
+    addon = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "addon_x", addon)
+    spec.loader.exec_module(addon)
+    assert addon.NODE_CLASS_MAPPINGS == {}
+    assert execution.PromptExecutor.execute_async is not original

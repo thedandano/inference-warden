@@ -8,13 +8,13 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from warden.comfy import ComfyUI
-from warden.config import Settings
-from warden.engines import EngineError, EngineUnreachableError
-from warden.machine import Reading
-from warden.proxy import build_app
-from warden.strata import Strata
-from warden.turns import TurnKeeper
+from inference_warden.comfy import ComfyUI
+from inference_warden.config import Settings
+from inference_warden.engines import EngineError, EngineUnreachableError
+from inference_warden.machine import Reading
+from inference_warden.proxy import build_app
+from inference_warden.strata import Strata
+from inference_warden.turns import TurnKeeper
 
 NOBODY = "http://127.0.0.1:9"
 
@@ -100,7 +100,7 @@ async def running(tmp_path):
         TestServer(servers.comfy()) as comfy,
         aiohttp.ClientSession() as http,
     ):
-        settings = Settings(session_dir=tmp_path, poll_s=0.001)
+        settings = Settings(_env_file=None, session_dir=tmp_path, poll_s=0.001)
         engine_url = str(strata.make_url(""))
         keeper = TurnKeeper(
             Strata(http, engine_url),

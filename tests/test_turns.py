@@ -4,9 +4,9 @@ import asyncio
 
 import pytest
 
+from inference_warden.engines import EngineError
+from inference_warden.turns import Holder
 from tests.fakes import World
-from warden.engines import EngineError
-from warden.turns import Holder
 
 
 @pytest.fixture
