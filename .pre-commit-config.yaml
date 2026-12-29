@@ -1,0 +1,9 @@
+# Run: uv run pre-commit install && uv run pre-commit install --hook-type pre-push
+repos:
+  - repo: local
+    hooks:
+      - {id: lint, name: lint, entry: uv run ruff check ., language: system, pass_filenames: false}
+      - {id: format, name: format, entry: uv run ruff format --check ., language: system, pass_filenames: false}
+      - {id: types, name: types, entry: uv run mypy, language: system, pass_filenames: false}
+      - {id: coverage, name: tests with coverage, entry: ./coverage.sh, language: system, pass_filenames: false}
+      - {id: tests, name: tests, entry: ./coverage.sh, language: system, pass_filenames: false, stages: [pre-push]}

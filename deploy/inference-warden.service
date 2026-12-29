@@ -1,0 +1,11 @@
+[Unit]
+Description=Inference Warden: gives the graphics card to one AI engine at a time
+
+[Service]
+WorkingDirectory=%h/workplace/inference-warden
+ExecStart=%h/workplace/inference-warden/.venv/bin/python -m warden
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
