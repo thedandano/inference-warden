@@ -271,7 +271,7 @@ def test_hanging_up_stops_the_engine(tmp_path):
 def test_dead_servers_are_reported():
     async def story():
         async with aiohttp.ClientSession() as http:
-            for call in (Strata(http, NOBODY).load(None), ComfyUI(http, NOBODY).is_loaded()):
+            for call in (Strata(http, NOBODY).load(None), ComfyUI(http, NOBODY).workload()):
                 with pytest.raises(EngineUnreachableError, match="not running"):
                     await call
 
@@ -281,7 +281,7 @@ def test_dead_servers_are_reported():
 def test_broken_comfyui_is_reported(tmp_path):
     async def story():
         async with running(tmp_path) as (_, http, url):
-            with pytest.raises(EngineError, match="did not complete /free"):
+            with pytest.raises(EngineError, match="404 to /free"):
                 await ComfyUI(http, url + "/nothing-here").unload()
 
     run(story())

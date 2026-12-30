@@ -9,8 +9,6 @@ from inference_warden.config import Settings
 from inference_warden.coordinator.ports import GB, EngineError, KeepsChats, Reading
 
 log = logging.getLogger("inference_warden.sessions")
-# Measured on Qwen4-35B-A3B with int8 storage: 562 MB for 36,257 tokens, rounded up.
-BYTES_PER_TOKEN = 20_000
 
 
 class SessionStore:
@@ -64,7 +62,7 @@ class SessionStore:
         if tokens < self._settings.min_tokens_to_save:
             log.info("Not saving: %d tokens are quick to read again", tokens)
             return False
-        left = self._read().ram_available_gb - tokens * BYTES_PER_TOKEN / GB
+        left = self._read().ram_available_gb - tokens * self._engine.bytes_per_token / GB
         if left < self._settings.ram_margin_gb:
             log.warning(
                 "Not saving %d tokens: only %.1f GB of memory would be left, and Linux could "

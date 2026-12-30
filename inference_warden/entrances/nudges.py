@@ -7,9 +7,11 @@ only keeps the connection open, so it is used where no harmless piece exists.
 import json
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
-EVENT_STREAM = "text/event-stream"
+# Ollama's own dialect: one JSON object per line, and streamed unless told otherwise.
+OLLAMA_PATHS = {"/api/chat", "/api/generate"}
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,12 @@ def read_request(path: str, body: bytes) -> Asked:
     if not isinstance(fields, dict):
         fields = {}
     model = fields.get("model")
-    return Asked(path, model if isinstance(model, str) else None, fields.get("stream") is True)
+    streamed = fields.get("stream", path in OLLAMA_PATHS) is True
+    return Asked(path, model if isinstance(model, str) else None, streamed)
+
+
+def content_type(asked: Asked) -> str:
+    return "application/x-ndjson" if asked.path in OLLAMA_PATHS else "text/event-stream"
 
 
 def still_waiting(asked: Asked) -> bytes:
@@ -39,6 +46,10 @@ def still_waiting(asked: Asked) -> bytes:
             return _event(_chunk(asked, "chat.completion.chunk", delta))
         case "/v1/completions":
             return _event(_chunk(asked, "text_completion", {"index": 0, "text": ""}))
+        case "/api/chat":
+            return _line(_ollama(asked) | {"message": {"role": "assistant", "content": ""}})
+        case "/api/generate":
+            return _line(_ollama(asked) | {"response": ""})
         case "/v1/messages":
             return b"event: ping\n" + _event({"type": "ping"})
     return b": waiting for the graphics card\n\n"
@@ -48,7 +59,18 @@ def failed(asked: Asked, message: str) -> bytes:
     error = {"type": "server_error", "message": f"Inference Warden: {message}"}
     if asked.path == "/v1/messages":
         return b"event: error\n" + _event({"type": "error", "error": error | {"type": "api_error"}})
+    if asked.path in OLLAMA_PATHS:
+        return _line({"error": error["message"]})
     return _event({"error": error})
+
+
+def _ollama(asked: Asked) -> dict[str, Any]:
+    now = datetime.now(UTC).isoformat()
+    return {"model": asked.model or "", "created_at": now, "done": False}
+
+
+def _line(fields: dict[str, Any]) -> bytes:
+    return json.dumps(fields).encode() + b"\n"
 
 
 def _chunk(asked: Asked, kind: str, choice: dict[str, Any]) -> dict[str, Any]:

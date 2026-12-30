@@ -15,6 +15,8 @@ IDLE_VRAM = 1.0
 
 
 class FakeEngine:
+    bytes_per_token = 20_000
+
     def __init__(self, session_dir: Path) -> None:
         self.dir = session_dir
         self.loaded = True
@@ -73,8 +75,8 @@ class FakeImages:
         self.stuck = False
         self.failing = False
 
-    async def is_loaded(self) -> bool:
-        return True
+    async def is_loaded(self) -> None:
+        """ComfyUI does not say."""
 
     async def workload(self) -> Workload:
         await asyncio.sleep(0)
@@ -91,6 +93,27 @@ class FakeImages:
         await asyncio.sleep(0)
 
 
+class FakeOllama:
+    """Loads its model when a request arrives, and cannot save chats."""
+
+    def __init__(self) -> None:
+        self.loaded = False
+
+    async def is_loaded(self) -> bool:
+        await asyncio.sleep(0)
+        return self.loaded
+
+    async def workload(self) -> Workload:
+        return Workload()
+
+    async def unload(self) -> None:
+        await asyncio.sleep(0)
+        self.loaded = False
+
+    async def load(self, model: str | None) -> None:
+        """It waits for the request."""
+
+
 class World:
     """Everything one test needs, wired together."""
 
@@ -102,8 +125,11 @@ class World:
         )
         self.engine = FakeEngine(session_dir)
         self.images = FakeImages()
+        self.ollama = FakeOllama()
         self.keeper = TurnKeeper(
-            {"strata": self.engine, "comfyui": self.images}, self.settings, self.read
+            {"strata": self.engine, "ollama": self.ollama, "comfyui": self.images},
+            self.settings,
+            self.read,
         )
         self.order: list[str] = []
 
@@ -127,6 +153,7 @@ class World:
     def read(self) -> Reading:
         used = IDLE_VRAM
         used += CHAT_VRAM if self.engine.loaded else 0
+        used += CHAT_VRAM if self.ollama.loaded else 0
         used += IMAGE_VRAM if self.images.holds_memory else 0
         return Reading(used, self.ram_available_gb, 0.0, 0.0)
 
@@ -145,7 +172,7 @@ class World:
                 images.at_gate -= 1
                 images.working += 1
                 try:
-                    assert not self.engine.loaded, "two engines on the card"
+                    assert not (self.engine.loaded or self.ollama.loaded), "two engines on the card"
                     images.holds_memory = True
                     self.order.append("image")
                     if finish:
@@ -159,7 +186,14 @@ class World:
     async def chat(self, finish: asyncio.Event | None = None, limit_s: float = 5) -> None:
         async with self.keeper.line_up("strata", limit_s) as place:
             await place.wait()
-            assert not self.images.holds_memory, "two engines on the card"
+            assert not (self.images.holds_memory or self.ollama.loaded), "two engines on the card"
             self.order.append("chat")
             if finish:
                 await finish.wait()
+
+    async def ask_ollama(self) -> None:
+        async with self.keeper.line_up("ollama", 5) as place:
+            await place.wait()
+            assert not (self.images.holds_memory or self.engine.loaded), "two engines on the card"
+            self.ollama.loaded = True
+            self.order.append("ollama")
