@@ -1,21 +1,13 @@
 """Reads memory, graphics-card and disk counters from Linux."""
 
-from dataclasses import dataclass
 from pathlib import Path
 
-GB = 1e9
+from inference_warden.coordinator.ports import GB, Reading
+
 KIB = 1024
 PAGE_BYTES = 4096
 SECTOR_BYTES = 512
 SECTORS_WRITTEN_COLUMN = 6
-
-
-@dataclass(frozen=True)
-class Reading:
-    vram_used_gb: float
-    ram_available_gb: float
-    disk_written_gb: float
-    swapped_out_gb: float
 
 
 class Machine:

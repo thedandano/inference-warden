@@ -6,12 +6,12 @@ import logging
 import aiohttp
 from aiohttp import web
 
-from inference_warden.comfy import ComfyUI
 from inference_warden.config import Settings
-from inference_warden.machine import Machine
-from inference_warden.proxy import build_app
-from inference_warden.strata import Strata
-from inference_warden.turns import TurnKeeper
+from inference_warden.coordinator.turns import TurnKeeper
+from inference_warden.engines.comfyui import ComfyUI
+from inference_warden.engines.machine import Machine
+from inference_warden.engines.strata import Strata
+from inference_warden.entrances.web import build_app
 
 
 async def serve(settings: Settings) -> None:

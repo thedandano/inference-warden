@@ -4,7 +4,7 @@ import logging
 
 import aiohttp
 
-from inference_warden.engines import EngineError
+from inference_warden.coordinator.ports import EngineError
 
 log = logging.getLogger("inference_warden.comfy")
 CALL_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=5)

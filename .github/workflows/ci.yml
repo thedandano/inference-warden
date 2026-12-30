@@ -18,6 +18,8 @@ jobs:
         run: uv run ruff format --check .
       - name: Static analysis
         run: uv run mypy
+      - name: Layers
+        run: uv run lint-imports
       - name: Security scan
         run: uv run bandit -q -r inference_warden
   tests:

@@ -4,9 +4,8 @@ import asyncio
 from pathlib import Path
 
 from inference_warden.config import Settings
-from inference_warden.engines import EngineError, EngineUnreachableError
-from inference_warden.machine import Reading
-from inference_warden.turns import TurnKeeper
+from inference_warden.coordinator.ports import EngineError, EngineUnreachableError, Reading
+from inference_warden.coordinator.turns import TurnKeeper
 
 CHAT_VRAM = 16.0
 IMAGE_VRAM = 12.0

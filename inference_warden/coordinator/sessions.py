@@ -6,8 +6,7 @@ from pathlib import Path
 from time import time_ns
 
 from inference_warden.config import Settings
-from inference_warden.engines import Engine, EngineError
-from inference_warden.machine import GB, Reading
+from inference_warden.coordinator.ports import GB, Engine, EngineError, Reading
 
 log = logging.getLogger("inference_warden.sessions")
 PREFIX = "warden-"
