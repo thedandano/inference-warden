@@ -8,13 +8,12 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from inference_warden.comfy import ComfyUI
 from inference_warden.config import Settings
-from inference_warden.engines import EngineError, EngineUnreachableError
-from inference_warden.machine import Reading
-from inference_warden.proxy import build_app
-from inference_warden.strata import Strata
-from inference_warden.turns import TurnKeeper
+from inference_warden.coordinator.ports import EngineError, EngineUnreachableError, Reading
+from inference_warden.coordinator.turns import TurnKeeper
+from inference_warden.engines.comfyui import ComfyUI
+from inference_warden.engines.strata import Strata
+from inference_warden.entrances.web import build_app
 
 NOBODY = "http://127.0.0.1:9"
 

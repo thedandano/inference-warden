@@ -5,10 +5,10 @@ import logging
 import aiohttp
 from aiohttp import web
 
-from inference_warden.engines import EngineError
-from inference_warden.turns import TurnKeeper
+from inference_warden.coordinator.ports import EngineError
+from inference_warden.coordinator.turns import TurnKeeper
 
-log = logging.getLogger("inference_warden.proxy")
+log = logging.getLogger("inference_warden.web")
 KEEPER = web.AppKey("keeper", TurnKeeper)
 HTTP = web.AppKey("http", aiohttp.ClientSession)
 ENGINE_URL = web.AppKey("engine_url", str)

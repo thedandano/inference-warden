@@ -13,9 +13,14 @@ from time import monotonic
 from typing import Any
 
 from inference_warden.config import Settings
-from inference_warden.engines import Engine, EngineError, EngineUnreachableError, ImageServer
-from inference_warden.machine import Reading
-from inference_warden.sessions import SessionStore
+from inference_warden.coordinator.ports import (
+    Engine,
+    EngineError,
+    EngineUnreachableError,
+    ImageServer,
+    Reading,
+)
+from inference_warden.coordinator.sessions import SessionStore
 
 log = logging.getLogger("inference_warden.turns")
 

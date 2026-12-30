@@ -1,6 +1,9 @@
-"""What the warden needs from any language-model server. Ollama or llama.cpp plug in here."""
+"""What the coordinator needs from the outside world. Engines plug in here."""
 
+from dataclasses import dataclass
 from typing import Protocol
+
+GB = 1e9
 
 
 class EngineError(RuntimeError):
@@ -31,3 +34,11 @@ class ImageServer(Protocol):
     async def is_busy(self) -> bool: ...
 
     async def free_memory(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class Reading:
+    vram_used_gb: float
+    ram_available_gb: float
+    disk_written_gb: float
+    swapped_out_gb: float

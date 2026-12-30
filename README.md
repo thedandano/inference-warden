@@ -145,7 +145,21 @@ setup again. The full list is in `inference_warden/config.py`.
 - A message waits as long as ComfyUI has jobs queued. Some chat apps give up before a long queue
   ends.
 - NVIDIA cards are not supported yet.
-- Ollama and llama.cpp are not supported yet. `inference_warden/engines.py` lists what a new engine must do.
+- Ollama and llama.cpp are not supported yet. `inference_warden/coordinator/ports.py` lists what a new engine must do.
+
+## How the code is laid out
+
+Each layer may use only the ones below it. `uv run lint-imports` checks this, and so does CI.
+
+```mermaid
+flowchart TD
+    app["app<br/>commands, setup, wiring"] --> entrances["entrances<br/>web server"]
+    app --> engines["engines<br/>Strata, ComfyUI, this PC"]
+    entrances --> coordinator["coordinator<br/>runs each swap from start to finish"]
+    engines --> coordinator
+```
+
+`comfy_addon` runs inside ComfyUI, so it stands alone.
 
 ## Develop
 

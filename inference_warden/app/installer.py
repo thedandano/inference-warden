@@ -8,11 +8,11 @@ import urllib.request
 from pathlib import Path
 
 from inference_warden.config import Settings
-from inference_warden.machine import Machine
+from inference_warden.engines.machine import Machine
 
 SERVICE = "inference-warden.service"
 ADDON = "inference_warden"
-ADDON_SOURCE = Path(__file__).parent / "comfy_addon"
+ADDON_SOURCE = Path(__file__).parents[1] / "comfy_addon"
 START_TIMEOUT_S = 15
 UNIT = """\
 [Unit]

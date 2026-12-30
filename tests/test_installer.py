@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from inference_warden import __main__ as cli
-from inference_warden import installer
+from inference_warden.app import installer
 from inference_warden.config import Settings
 
 

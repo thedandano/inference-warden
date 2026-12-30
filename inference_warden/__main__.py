@@ -5,7 +5,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from inference_warden import installer, server
+from inference_warden.app import installer, server
 from inference_warden.config import Settings
 
 

@@ -4,7 +4,7 @@ from typing import Any
 
 import aiohttp
 
-from inference_warden.engines import EngineError, EngineUnreachableError
+from inference_warden.coordinator.ports import EngineError, EngineUnreachableError
 
 HTTP_ERROR = 400
 UNLOAD_WAIT_S = 300

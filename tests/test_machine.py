@@ -1,6 +1,6 @@
 import pytest
 
-from inference_warden.machine import Machine
+from inference_warden.engines.machine import Machine
 
 
 def fake_linux(root):
