@@ -27,44 +27,32 @@ flowchart LR
     comfy -.->|"one at a time"| card
 ```
 
-## When an image job starts
+## Who goes next
+
+Chat messages and image jobs wait in one line and follow the same rules.
 
 ```mermaid
 flowchart TD
-    start(["ComfyUI is about to run a job"]) --> has{"Does ComfyUI already<br/>have the card?"}
-    has -->|"Yes"| run(["The job runs"])
-    has -->|"No"| wait["Let the current chat reply finish"]
-    wait --> long{"Is the chat long enough<br/>to be worth saving?"}
-    long -->|"No"| unload["Unload the chat model"]
-    long -->|"Yes"| room{"Is there enough<br/>free memory?"}
-    room -->|"No"| unload
-    room -->|"Yes"| save["Save the chat to memory"]
-    save --> unload
-    unload --> run
+    done(["Engine A finishes a piece of work"]) --> waiting{"Is engine B waiting?"}
+    waiting -->|"No"| next(["A carries on"])
+    waiting -->|"Yes"| turn{"Is A out of work, or has<br/>B waited 5 minutes?"}
+    turn -->|"No"| next
+    turn -->|"Yes"| away["A saves its chat if that is worth it,<br/>then leaves the card"]
+    away --> clear["Wait until the card is empty"]
+    clear --> back["B loads and restores its chat"]
+    back --> works(["B does its work"])
 ```
 
-If the chat model can't be moved, the job fails with a clear message instead of running out of
-memory.
+- Work that is running is never cut off.
+- A queue of images counts as work, so ten images in a row cost one swap, not ten.
+- If an app hangs up while it waits, it loses its place. No model is loaded for nobody.
+- If the card can't be freed, the work fails with a clear message instead of running out of memory.
 
-## When you chat again
+## While a message waits
 
-```mermaid
-flowchart TD
-    start(["A chat message arrives"]) --> has{"Is the chat model<br/>on the card?"}
-    has -->|"Yes"| reply(["Strata replies"])
-    has -->|"No"| busy{"Is ComfyUI<br/>still working?"}
-    busy -->|"Yes"| hold["Hold the message"]
-    hold --> busy
-    busy -->|"No"| free["ComfyUI frees its memory"]
-    free --> load["Load the chat model"]
-    load --> saved{"Was the chat saved?"}
-    saved -->|"Yes"| restore["Restore it,<br/>then delete the saved copy"]
-    saved -->|"No"| reread["Strata reads the chat again"]
-    restore --> reply
-    reread --> reply
-```
-
-The model comes back only when someone chats. Ten images in a row cost one swap, not ten.
+Chat apps give up after a long silence. For streamed replies, the warden sends an empty piece of
+reply every 15 seconds, which tells the app that the connection is alive. Such a message can wait
+for an hour. A reply that is not streamed can't be nudged, so it waits 14 minutes at most.
 
 ## What to expect
 
@@ -120,7 +108,7 @@ uv tool uninstall inference-warden
 ## Check on it
 
 ```bash
-inference-warden status                      # who has the card now
+inference-warden status                      # who has the card, and who is waiting
 journalctl --user -u inference-warden -f     # watch swaps as they happen
 ```
 
@@ -134,6 +122,9 @@ setup again. The full list is in `inference_warden/config.py`.
 | `WARDEN_PORT` | `8090` | Where chat apps connect |
 | `WARDEN_ENGINE_URL` | `http://127.0.0.1:8080` | Where Strata is |
 | `WARDEN_COMFY_URL` | `http://127.0.0.1:8188` | Where ComfyUI is |
+| `WARDEN_PATIENCE_S` | `300` | Seconds another engine waits before the card must move on |
+| `WARDEN_STREAMED_WAIT_S` | `3600` | Longest wait for streamed replies and image jobs |
+| `WARDEN_WAIT_S` | `840` | Longest wait for replies that are not streamed |
 | `WARDEN_MIN_TOKENS_TO_SAVE` | `20000` | Shorter chats are read again instead of saved |
 | `WARDEN_RAM_MARGIN_GB` | `3` | Memory in GB that must stay free after a save |
 
@@ -142,8 +133,8 @@ setup again. The full list is in `inference_warden/config.py`.
 - An app that talks to Strata directly skips the line, and can load the model during an image job.
 - Strata saves only the chat it worked on last. Other chats are read again.
 - If the warden is not running, ComfyUI runs its jobs without it and logs a warning.
-- A message waits as long as ComfyUI has jobs queued. Some chat apps give up before a long queue
-  ends.
+- One very long job, such as a video, still has to finish before anyone else gets the card.
+- The line lives in memory. If the warden restarts, waiting messages have to be sent again.
 - NVIDIA cards are not supported yet.
 - Ollama and llama.cpp are not supported yet. `inference_warden/coordinator/ports.py` lists what a new engine must do.
 
@@ -157,6 +148,7 @@ flowchart TD
     app --> engines["engines<br/>Strata, ComfyUI, this PC"]
     entrances --> coordinator["coordinator<br/>runs each swap from start to finish"]
     engines --> coordinator
+    coordinator --> rules["rules<br/>the line, and who goes next"]
 ```
 
 `comfy_addon` runs inside ComfyUI, so it stands alone.

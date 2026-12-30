@@ -5,6 +5,7 @@ from typing import Any
 import aiohttp
 
 from inference_warden.coordinator.ports import EngineError, EngineUnreachableError
+from inference_warden.rules.line import Workload
 
 HTTP_ERROR = 400
 UNLOAD_WAIT_S = 300
@@ -20,6 +21,9 @@ class Strata:
     async def is_loaded(self) -> bool:
         return bool((await self._call("GET", "/v1/status"))["loaded"])
 
+    async def workload(self) -> Workload:
+        return Workload()
+
     async def active_tokens(self) -> int:
         slots = await self._call("GET", "/slots")
         return int(slots[0].get("n_prompt_tokens") or 0) if slots else 0
@@ -31,7 +35,7 @@ class Strata:
     async def unload(self) -> None:
         await self._call("POST", f"/unload?wait={UNLOAD_WAIT_S}", {})
 
-    async def load(self) -> None:
+    async def load(self, model: str | None) -> None:
         await self._call("POST", "/load", {})
 
     async def restore(self, filename: str) -> int:

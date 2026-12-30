@@ -7,6 +7,7 @@ import aiohttp
 from aiohttp import web
 
 from inference_warden.config import Settings
+from inference_warden.coordinator.ports import Engine
 from inference_warden.coordinator.turns import TurnKeeper
 from inference_warden.engines.comfyui import ComfyUI
 from inference_warden.engines.machine import Machine
@@ -20,21 +21,18 @@ async def serve(settings: Settings) -> None:
         aiohttp.ClientSession() as control,
         aiohttp.ClientSession(auto_decompress=False) as relay,
     ):
-        keeper = TurnKeeper(
-            Strata(control, settings.engine_url),
-            ComfyUI(control, settings.comfy_url),
-            settings,
-            Machine().read,
-        )
-        await keeper.start()
-        # handler_cancellation: when a client hangs up, the engine stops generating for it.
-        runner = web.AppRunner(
-            build_app(keeper, relay, settings.engine_url), handler_cancellation=True
-        )
+        engines: dict[str, Engine] = {
+            "strata": Strata(control, settings.engine_url),
+            "comfyui": ComfyUI(control, settings.comfy_url),
+        }
+        keeper = TurnKeeper(engines, settings, Machine().read)
+        app = build_app(keeper, relay, settings, "strata", settings.engine_url)
+        # handler_cancellation: when a client hangs up, its place in line is given up.
+        runner = web.AppRunner(app, handler_cancellation=True)
         await runner.setup()
         try:
             await web.TCPSite(runner, settings.host, settings.port).start()
-            await asyncio.Event().wait()
+            await keeper.run()
         finally:
             await runner.cleanup()
 

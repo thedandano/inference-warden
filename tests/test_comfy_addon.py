@@ -33,6 +33,7 @@ class Run:
 class Executor:
     def __init__(self):
         self.messages = []
+        self.runs = []
 
     def add_message(self, run, event, data, broadcast):
         self.messages.append((event, data["exception_message"]))
@@ -42,53 +43,143 @@ async def original(self, prompt, prompt_id, extra_data, execute_outputs):
     return prompt, prompt_id, extra_data, execute_outputs
 
 
-def test_runs_the_job_once_granted():
-    asked = []
-    wrapped = gate.make_execute_async(original, Run, ask=lambda: asked.append(1))
-    assert asyncio.run(wrapped(None, "p", "id", {"a": 1}, ["9"])) == ("p", "id", {"a": 1}, ["9"])
-    assert asked == [1]
+class FakeTurn:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def wrap(ask, free=lambda executor: None, orig=original):
+    return gate.make_execute_async(orig, Run, free, ask=ask)
+
+
+def test_runs_the_job_then_gives_the_card_back():
+    turn = FakeTurn()
+
+    async def job(*args):
+        assert not turn.closed
+        return await original(*args)
+
+    wrapped = wrap(lambda told_to_wait: turn, orig=job)
+    done = asyncio.run(wrapped(Executor(), "p", "id", {"a": 1}, ["9"]))
+    assert done == ("p", "id", {"a": 1}, ["9"])
+    assert turn.closed
+
+
+def test_failing_job_gives_the_card_back():
+    turn = FakeTurn()
+
+    async def job(*args):
+        raise RuntimeError("bad node")
+
+    with pytest.raises(RuntimeError, match="bad node"):
+        asyncio.run(wrap(lambda told_to_wait: turn, orig=job)(Executor(), "p", "id"))
+    assert turn.closed
+
+
+def test_frees_the_card_when_told_to_wait():
+    freed = threading.Event()
+
+    def ask(told_to_wait):
+        told_to_wait()
+        assert freed.wait(5)
+        return FakeTurn()
+
+    asyncio.run(wrap(ask, free=lambda executor: freed.set())(Executor(), "p", "id"))
+
+
+def test_waits_for_the_job_beside_it_before_freeing(monkeypatch):
+    monkeypatch.setattr(gate, "LOOK_AGAIN_S", 0.001)
+    executor, freed = Executor(), threading.Event()
+    executor.runs = ["another job"]
+
+    def free(executor):
+        assert executor.runs == []
+        freed.set()
+
+    def ask(told_to_wait):
+        told_to_wait()
+        assert not freed.wait(0.05)
+        executor.runs = []
+        assert freed.wait(5)
+        return FakeTurn()
+
+    asyncio.run(wrap(ask, free=free)(executor, "p", "id"))
+
+
+def test_failing_to_free_is_logged_and_the_job_still_runs(caplog):
+    tried = threading.Event()
+
+    def free(executor):
+        tried.set()
+        raise RuntimeError("no luck")
+
+    def ask(told_to_wait):
+        told_to_wait()
+        assert tried.wait(5)
+        return FakeTurn()
+
+    assert asyncio.run(wrap(ask, free=free)(Executor(), "p", "id"))[0] == "p"
+    assert "no luck" in caplog.text
 
 
 def test_refused_job_fails_without_raising(caplog):
-    def refuse():
+    def refuse(told_to_wait):
         raise gate.CardRefusedError("busy")
 
     executor = Executor()
-    wrapped = gate.make_execute_async(original, Run, ask=refuse)
-    run = asyncio.run(wrapped(executor, "p", "id", {"client_id": "me"}))
+    run = asyncio.run(wrap(refuse)(executor, "p", "id", {"client_id": "me"}))
     assert not run.success
     assert run.client_id == "me"
     assert run.model_tracker.ended
-    assert executor.messages[0][0] == "execution_error"
+    assert executor.messages == [
+        ("execution_error", "The graphics card was not free for this job: busy")
+    ]
     assert "busy" in caplog.text
 
 
 def test_missing_warden_only_warns(caplog):
-    gate.ask_for_card("http://127.0.0.1:9")
+    gate.ask_for_card(lambda: None, "http://127.0.0.1:9").close()
     assert "running the job without it" in caplog.text
 
 
-@pytest.mark.parametrize("status", [200, 503])
-def test_asks_over_http(status):
+def ask_server(status, answer, told_to_wait=lambda: None):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
-            assert self.path == "/warden/images-turn"
+            assert self.path == "/warden/turns/comfyui"
             self.send_response(status)
             self.end_headers()
-            self.wfile.write(b"why")
+            self.wfile.write(answer)
 
         def log_message(self, *_):
             """Keep test output quiet."""
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.handle_request, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}"
-    if status == 200:
-        gate.ask_for_card(url)
-    else:
-        with pytest.raises(gate.CardRefusedError, match="why"):
-            gate.ask_for_card(url)
-    server.server_close()
+    try:
+        return gate.ask_for_card(told_to_wait, f"http://127.0.0.1:{server.server_port}")
+    finally:
+        server.server_close()
+
+
+def test_waits_then_gets_the_card():
+    waited = []
+    ask_server(200, b"wait\ngranted\n", lambda: waited.append(1)).close()
+    assert waited == [1]
+
+
+@pytest.mark.parametrize(
+    ("status", "answer"), [(200, b"wait\nrefused too busy\n"), (503, b"too busy")]
+)
+def test_refusals_carry_the_reason(status, answer):
+    with pytest.raises(gate.CardRefusedError, match="^too busy$"):
+        ask_server(status, answer)
+
+
+def test_warden_that_stops_while_we_wait_only_warns(caplog):
+    ask_server(200, b"wait\n").close()
+    assert "stopped before answering" in caplog.text
 
 
 def test_address_file_wins(tmp_path, monkeypatch):
@@ -104,6 +195,14 @@ def test_loads_the_way_comfyui_loads_it(monkeypatch):
     execution.PromptRun = Run
     execution.PromptExecutor = type("PromptExecutor", (), {"execute_async": original})
     monkeypatch.setitem(sys.modules, "execution", execution)
+    steps = []
+    management = types.ModuleType("comfy.model_management")
+    management.unload_all_models = lambda: steps.append("unload")
+    management.soft_empty_cache = lambda: steps.append("empty")
+    comfy = types.ModuleType("comfy")
+    comfy.model_management = management
+    monkeypatch.setitem(sys.modules, "comfy", comfy)
+    monkeypatch.setitem(sys.modules, "comfy.model_management", management)
     folder = Path(__file__).parents[1] / "inference_warden" / "comfy_addon"
     spec = importlib.util.spec_from_file_location(
         "addon_x", folder / "__init__.py", submodule_search_locations=[str(folder)]
@@ -113,3 +212,5 @@ def test_loads_the_way_comfyui_loads_it(monkeypatch):
     spec.loader.exec_module(addon)
     assert addon.NODE_CLASS_MAPPINGS == {}
     assert execution.PromptExecutor.execute_async is not original
+    addon.free_card(types.SimpleNamespace(reset=lambda: steps.append("reset")))
+    assert steps == ["unload", "reset", "empty"]

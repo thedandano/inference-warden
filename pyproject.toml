@@ -85,8 +85,14 @@ layers = [
     "inference_warden.app",
     "inference_warden.entrances | inference_warden.engines",
     "inference_warden.coordinator",
-    "inference_warden.config",
+    "inference_warden.rules | inference_warden.config",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The rules are plain Python"
+type = "forbidden"
+source_modules = ["inference_warden.rules"]
+forbidden_modules = ["aiohttp", "asyncio", "pydantic_settings", "socket", "time"]
 
 [[tool.importlinter.contracts]]
 name = "The coordinator never touches the network"
@@ -101,5 +107,5 @@ type = "forbidden"
 source_modules = ["inference_warden.comfy_addon"]
 forbidden_modules = [
     "inference_warden.app", "inference_warden.config", "inference_warden.coordinator",
-    "inference_warden.engines", "inference_warden.entrances",
+    "inference_warden.engines", "inference_warden.entrances", "inference_warden.rules",
 ]

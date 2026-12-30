@@ -1,4 +1,4 @@
-"""Keeps at most one saved conversation, and decides whether saving is worth it."""
+"""Keeps at most one saved conversation per engine, and decides if saving is worth it."""
 
 import logging
 from collections.abc import Callable
@@ -6,25 +6,27 @@ from pathlib import Path
 from time import time_ns
 
 from inference_warden.config import Settings
-from inference_warden.coordinator.ports import GB, Engine, EngineError, Reading
+from inference_warden.coordinator.ports import GB, EngineError, KeepsChats, Reading
 
 log = logging.getLogger("inference_warden.sessions")
-PREFIX = "warden-"
 # Measured on Qwen4-35B-A3B with int8 storage: 562 MB for 36,257 tokens, rounded up.
 BYTES_PER_TOKEN = 20_000
 
 
 class SessionStore:
-    def __init__(self, engine: Engine, settings: Settings, read: Callable[[], Reading]) -> None:
+    def __init__(
+        self, name: str, engine: KeepsChats, settings: Settings, read: Callable[[], Reading]
+    ) -> None:
+        self._prefix = f"warden-{name}-"
         self._engine = engine
         self._settings = settings
         self._read = read
         self.pending: str | None = None
 
-    def recover(self, *, swap_unfinished: bool) -> None:
+    def recover(self, *, keep_newest: bool) -> None:
         """After a restart, keep the newest file only if its conversation is still unloaded."""
         files = sorted(self._files(), key=lambda f: f.stat().st_mtime)
-        self.pending = files[-1].name if files and swap_unfinished else None
+        self.pending = files[-1].name if files and keep_newest else None
         self._delete_all_but(self.pending)
 
     async def save(self) -> None:
@@ -34,7 +36,7 @@ class SessionStore:
             tokens = await self._engine.active_tokens()
             if not self._worth_saving(tokens):
                 return
-            filename = f"{PREFIX}{time_ns()}.bin"
+            filename = f"{self._prefix}{time_ns()}.bin"
             size = await self._engine.save(filename)
         except EngineError as e:
             log.warning("The conversation was not saved (%s); it will be read again later", e)
@@ -74,7 +76,7 @@ class SessionStore:
         return True
 
     def _files(self) -> list[Path]:
-        return list(self._settings.session_dir.glob(f"{PREFIX}*.bin"))
+        return list(self._settings.session_dir.glob(f"{self._prefix}*.bin"))
 
     def _delete_all_but(self, keep: str | None) -> None:
         for file in self._files():

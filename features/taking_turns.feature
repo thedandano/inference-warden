@@ -34,3 +34,28 @@ Feature: One engine holds the graphics card at a time
     Then the model is still loaded
     When the reply finishes
     Then ComfyUI gets the card
+
+  Scenario: A long image queue lets a patient chat in
+    Given ComfyUI is in the middle of a job
+    And everyone has run out of patience
+    When Hermes sends a message without waiting
+    And ComfyUI asks for the card without waiting
+    And ComfyUI finishes its job
+    Then Hermes gets a reply
+    And the work ran in this order: image, chat, image
+
+  Scenario: A busy chat lets a patient image job in
+    Given Hermes is in the middle of a reply
+    And everyone has run out of patience
+    When ComfyUI asks for the card without waiting
+    And Hermes sends a message without waiting
+    And the reply finishes
+    Then Hermes gets a reply
+    And the work ran in this order: chat, image, chat
+
+  Scenario: Nobody is left to answer
+    Given ComfyUI is in the middle of a job
+    When Hermes sends a message without waiting
+    And Hermes hangs up
+    And ComfyUI finishes its job
+    Then the model was loaded 0 times

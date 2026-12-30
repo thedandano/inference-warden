@@ -22,10 +22,16 @@ class Settings(BaseSettings):
     # Memory that must stay free after a save, so the save does not push other programs into swap.
     ram_margin_gb: float = 3.0
 
-    # ComfyUI counts as "off the card" once less than this is in use.
+    # Once another engine has waited this long, the card moves on after the current work.
+    patience_s: float = 300.0
+    # How long work may wait in line. Streamed replies can wait longer, thanks to the nudges.
+    streamed_wait_s: float = 3600.0
+    wait_s: float = 840.0
+    nudge_every_s: float = 15.0
+
+    # The card counts as free once less than this is in use.
     idle_vram_gb: float = 3.0
     vram_release_timeout_s: float = 30.0
-    reply_timeout_s: float = 600.0
     poll_s: float = 1.0
 
     @property

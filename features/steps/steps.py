@@ -16,16 +16,6 @@ def let_time_pass(context):
     run(context, asyncio.sleep(MOMENT_S))
 
 
-async def job(world):
-    await world.start_job()
-    world.finish_job()
-
-
-async def hold_reply(world, finish):
-    async with world.keeper.chat_turn():
-        await finish.wait()
-
-
 @given("Strata is loaded with a long conversation")
 def long_conversation(context):
     context.world.engine.tokens = 36_000
@@ -43,41 +33,48 @@ def low_memory(context):
 
 @given("an old saved conversation was left behind")
 def old_file(context):
-    (context.world.dir / "warden-1.bin").write_bytes(b"old")
+    (context.world.dir / "warden-strata-1.bin").write_bytes(b"old")
+
+
+@given("everyone has run out of patience")
+def no_patience(context):
+    context.world.patience(0)
 
 
 @given("ComfyUI is in the middle of a job")
 def job_running(context):
-    run(context, context.world.start_job())
+    context.finish = asyncio.Event()
+    context.jobs.append(context.loop.create_task(context.world.job(context.finish)))
+    let_time_pass(context)
 
 
 @given("Hermes is in the middle of a reply")
 def reply_running(context):
-    context.world.settings.reply_timeout_s = 5
     context.finish = asyncio.Event()
-    context.reply = context.loop.create_task(hold_reply(context.world, context.finish))
+    context.reply = context.loop.create_task(context.world.chat(context.finish))
     let_time_pass(context)
 
 
 @when("ComfyUI runs a job")
 def one_job(context):
-    run(context, job(context.world))
+    run(context, context.world.job())
 
 
 @when("ComfyUI runs {count:Count} jobs")
 def many_jobs(context, count):
     for _ in range(count):
-        run(context, job(context.world))
+        run(context, context.world.job())
 
 
 @when("ComfyUI finishes its job")
-def finish_job(context):
-    context.world.finish_job()
+@when("the reply finishes")
+def finish(context):
+    context.finish.set()
 
 
 @when("ComfyUI asks for the card without waiting")
 def ask_for_card(context):
-    context.asking = context.loop.create_task(context.world.start_job())
+    context.jobs.append(context.loop.create_task(context.world.job()))
     let_time_pass(context)
 
 
@@ -93,10 +90,10 @@ def message_no_wait(context):
     let_time_pass(context)
 
 
-@when("the reply finishes")
-def reply_finishes(context):
-    context.finish.set()
-    run(context, context.reply)
+@when("Hermes hangs up")
+def hang_up(context):
+    context.message.cancel()
+    let_time_pass(context)
 
 
 @then("Hermes gets a reply")
@@ -111,13 +108,13 @@ def still_waiting(context):
 
 @then("the model is still loaded")
 def still_loaded(context):
-    assert not context.asking.done()
+    assert not context.jobs[-1].done()
     assert context.world.engine.loaded
 
 
 @then("ComfyUI gets the card")
 def got_card(context):
-    run(context, context.asking)
+    run(context, asyncio.gather(*context.jobs))
 
 
 @then("the conversation was restored")
@@ -139,7 +136,7 @@ def nothing_left(context):
 @then("{count:Count} saved conversation exists")
 def files_exist(context, count):
     assert len(context.world.saved_files()) == count
-    assert "warden-1.bin" not in context.world.saved_files()
+    assert "warden-strata-1.bin" not in context.world.saved_files()
 
 
 @then("the model was unloaded {count:Count} time")
@@ -151,3 +148,9 @@ def unloaded(context, count):
 @then("the model was loaded {count:Count} times")
 def loaded(context, count):
     assert context.world.engine.did("load") == count
+
+
+@then("the work ran in this order: {order}")
+def ran_in_order(context, order):
+    run(context, asyncio.gather(*context.jobs))
+    assert context.world.order == order.split(", ")
