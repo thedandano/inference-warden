@@ -1,12 +1,12 @@
-"""Asks ComfyUI whether it is working, and tells it to let go of the card."""
+"""Asks ComfyUI about its queue, and tells it to let go of the card."""
 
-import logging
+from typing import Any
 
 import aiohttp
 
-from inference_warden.coordinator.ports import EngineError
+from inference_warden.coordinator.ports import EngineError, EngineUnreachableError
+from inference_warden.rules.line import Workload
 
-log = logging.getLogger("inference_warden.comfy")
 CALL_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=5)
 
 
@@ -15,25 +15,28 @@ class ComfyUI:
         self._http = http
         self._base = base_url.rstrip("/")
 
-    async def is_busy(self) -> bool:
-        try:
-            async with self._http.get(self._base + "/queue", timeout=CALL_TIMEOUT) as reply:
-                reply.raise_for_status()
-                queue = await reply.json()
-        except aiohttp.ClientConnectorError as e:
-            log.warning("ComfyUI is not running (%s); treating the card as given back", e)
-            return False
-        except (aiohttp.ClientError, TimeoutError) as e:
-            log.warning("ComfyUI did not answer (%r); assuming it is still working", e)
-            return True
-        return bool(queue["queue_running"] or queue["queue_pending"])
+    async def is_loaded(self) -> bool:
+        await self.workload()  # raises when it is not running
+        return True  # it does not say, and being told to free an empty card does no harm
 
-    async def free_memory(self) -> None:
-        body = {"unload_models": True, "free_memory": True}
+    async def workload(self) -> Workload:
+        queue = await self._call("GET", "/queue")
+        return Workload(len(queue["queue_running"]), len(queue["queue_pending"]))
+
+    async def unload(self) -> None:
+        # Ignored while a job waits for its turn; the add-on frees the card itself in that case.
+        await self._call("POST", "/free", {"unload_models": True, "free_memory": True})
+
+    async def load(self, model: str | None) -> None:
+        """Nothing to do: ComfyUI loads what each job needs."""
+
+    async def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        url = self._base + path
         try:
-            async with self._http.post(
-                self._base + "/free", json=body, timeout=CALL_TIMEOUT
-            ) as reply:
+            async with self._http.request(method, url, json=body, timeout=CALL_TIMEOUT) as reply:
                 reply.raise_for_status()
+                return await reply.json() if method == "GET" else None
+        except aiohttp.ClientConnectorError as e:
+            raise EngineUnreachableError(f"ComfyUI is not running at {self._base}: {e}") from e
         except (aiohttp.ClientError, TimeoutError) as e:
-            raise EngineError(f"ComfyUI could not be told to free its memory: {e!r}") from e
+            raise EngineError(f"ComfyUI did not complete {path}: {e!r}") from e
