@@ -11,11 +11,18 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="WARDEN_", env_file=SETTINGS_FILE, extra="ignore")
 
     host: str = "127.0.0.1"
-    port: int = 8090
-    engine_url: str = "http://127.0.0.1:8080"
     comfy_url: str = "http://127.0.0.1:8188"
 
-    # Must match "slot_save_path" in Strata's run config. /dev/shm lives in memory, not on disk.
+    # Each chat engine gets its own warden port. An empty address turns that engine off.
+    port: int = 8090
+    strata_url: str = "http://127.0.0.1:8080"
+    ollama_port: int = 8091
+    ollama_url: str = "http://127.0.0.1:11434"
+    llamacpp_port: int = 8092
+    llamacpp_url: str = "http://127.0.0.1:9931"
+
+    # Must match Strata's "slot_save_path" and llama.cpp's "--slot-save-path".
+    # /dev/shm lives in memory, not on disk.
     session_dir: Path = Path("/dev/shm/strata-sessions")  # nosec B108
     # Below this, re-reading the chat costs only a few seconds, so nothing is saved.
     min_tokens_to_save: int = 20_000

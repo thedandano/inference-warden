@@ -31,8 +31,8 @@ class Reading:
 class Engine(Protocol):
     """Anything that uses the graphics card."""
 
-    async def is_loaded(self) -> bool:
-        """Whether it may be using the card's memory."""
+    async def is_loaded(self) -> bool | None:
+        """Whether a model is on the card. None means the engine does not say."""
 
     async def workload(self) -> Workload:
         """What is in its own queue. Engines that only work through the warden have none."""
@@ -46,6 +46,9 @@ class Engine(Protocol):
 @runtime_checkable
 class KeepsChats(Protocol):
     """An engine that can save the active conversation and restore it later."""
+
+    bytes_per_token: int
+    """How much memory a saved conversation needs, estimated on the high side."""
 
     async def active_tokens(self) -> int: ...
 

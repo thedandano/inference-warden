@@ -11,8 +11,8 @@ from inference_warden.config import Settings
 from inference_warden.coordinator.ports import TurnRefusedError
 from inference_warden.coordinator.turns import TurnKeeper
 from inference_warden.entrances.nudges import (
-    EVENT_STREAM,
     Asked,
+    content_type,
     failed,
     read_request,
     still_waiting,
@@ -26,8 +26,19 @@ ENGINE = web.AppKey("engine", str)
 ENGINE_URL = web.AppKey("engine_url", str)
 CLOSING = web.AppKey("closing", asyncio.Event)
 
+# Requests that make an engine use the card, in any of the engines' own dialects.
 NEEDS_CARD = {
+    "/api/chat",
+    "/api/embed",
+    "/api/embeddings",
+    "/api/generate",
     "/completion",
+    "/completions",
+    "/embedding",
+    "/embeddings",
+    "/infill",
+    "/models/load",
+    "/v1/embeddings",
     "/v1/chat/completions",
     "/v1/completions",
     "/v1/messages",
@@ -89,7 +100,7 @@ async def forward(request: web.Request) -> web.StreamResponse:
         async with request.app[KEEPER].line_up(request.app[ENGINE], limit, asked.model) as place:
             if await place.wait(settings.nudge_every_s if asked.streamed else None):
                 return await _relay(request, body)
-            reply = web.StreamResponse(headers={"Content-Type": EVENT_STREAM})
+            reply = web.StreamResponse(headers={"Content-Type": content_type(asked)})
             await reply.prepare(request)
             try:
                 await reply.write(still_waiting(asked))

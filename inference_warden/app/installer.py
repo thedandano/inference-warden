@@ -30,11 +30,16 @@ NEXT_STEPS = """\
 Inference Warden is running.
 
 Three steps are left:
-  1. Add this to Strata's run config, then restart Strata:
-       "slot_save_path": "{session_dir}"
+  1. Let your chat engine save chats, then restart it:
+       Strata: add "slot_save_path": "{session_dir}" to its run config
+       llama.cpp: start llama-server with --slot-save-path {session_dir}
+                  --models-dir FOLDER --models-max 1
+       Ollama: nothing to do; it cannot save chats
   2. Restart ComfyUI.
-  3. In your chat app, change Strata's address to:
-       {address}/v1"""
+  3. In your chat app, change the engine's address to:
+       Strata: {strata}/v1
+       Ollama: {ollama}
+       llama.cpp: {llamacpp}/v1"""
 
 
 class SetupError(RuntimeError):
@@ -89,7 +94,12 @@ def setup(comfyui: Path, settings: Settings) -> str:
     _systemctl("enable", SERVICE)
     _systemctl("restart", SERVICE)
     _wait_until_running(settings)
-    return NEXT_STEPS.format(session_dir=settings.session_dir, address=settings.address)
+    return NEXT_STEPS.format(
+        session_dir=settings.session_dir,
+        strata=settings.address,
+        ollama=f"http://{settings.host}:{settings.ollama_port}",
+        llamacpp=f"http://{settings.host}:{settings.llamacpp_port}",
+    )
 
 
 def uninstall(comfyui: Path) -> str:

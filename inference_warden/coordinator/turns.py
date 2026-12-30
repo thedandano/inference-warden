@@ -108,7 +108,7 @@ class TurnKeeper:
             try:
                 if (await engine.workload()).running:
                     busy = name
-                elif name in self._sessions and await engine.is_loaded():
+                elif await engine.is_loaded():
                     loaded = loaded or name
             except EngineError as e:
                 log.warning("%s", e)
@@ -190,7 +190,7 @@ class TurnKeeper:
     async def _put_away(self, name: str, engine: Engine) -> None:
         sessions = self._sessions.get(name)
         try:
-            if not await engine.is_loaded():
+            if await engine.is_loaded() is False:
                 return
             if sessions:
                 await sessions.save()
@@ -205,9 +205,10 @@ class TurnKeeper:
 
     async def _bring_back(self, ticket: Ticket) -> None:
         engine, sessions = self._engines[ticket.engine], self._sessions.get(ticket.engine)
-        if sessions and await engine.is_loaded():
+        if await engine.is_loaded():
             log.warning("%s was already loaded; keeping it as it is", ticket.engine)
-            sessions.discard()
+            if sessions:
+                sessions.discard()
             return
         await self._wait_for_clear_card()
         await engine.load(ticket.model)

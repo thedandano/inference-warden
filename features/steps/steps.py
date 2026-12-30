@@ -154,3 +154,25 @@ def loaded(context, count):
 def ran_in_order(context, order):
     run(context, asyncio.gather(*context.jobs))
     assert context.world.order == order.split(", ")
+
+
+@given("Ollama shares the card too")
+def ollama_too(context):
+    assert not context.world.ollama.loaded
+
+
+@when("Ollama answers a message")
+def ollama_answers(context):
+    run(context, context.world.ask_ollama())
+
+
+@when("Ollama is asked without waiting")
+def ollama_asked(context):
+    context.jobs.append(context.loop.create_task(context.world.ask_ollama()))
+    let_time_pass(context)
+
+
+@then("only {name} is on the card")
+def only_one(context, name):
+    loaded = {"Strata": context.world.engine.loaded, "Ollama": context.world.ollama.loaded}
+    assert [engine for engine, there in loaded.items() if there] == [name]
